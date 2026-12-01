@@ -1,0 +1,38 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": ".",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "go.mod",
+      "Class": "lang-pkgs",
+      "Type": "gomod",
+      "Vulnerabilities": [
+        {"VulnerabilityID": "CVE-2020-14040", "PkgName": "golang.org/x/text", "InstalledVersion": "v0.3.0", "FixedVersion": "0.3.3", "Status": "fixed", "Severity": "HIGH", "Title": "infinite loop", "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-14040"},
+        {"VulnerabilityID": "CVE-2099-0001", "PkgName": "example.com/a", "InstalledVersion": "v1.0.0", "Status": "affected", "Severity": "CRITICAL", "Title": "no fix yet"},
+        {"VulnerabilityID": "CVE-2099-0002", "PkgName": "example.com/b", "InstalledVersion": "v1.0.0", "FixedVersion": "1.0.1", "Status": "fixed", "Severity": "LOW"},
+        {"VulnerabilityID": "CVE-2099-0003", "PkgName": "example.com/c", "InstalledVersion": "v1.0.0", "Status": "fixed", "FixedVersion": "1.1.0"}
+      ]
+    },
+    {
+      "Target": "Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "Misconfigurations": [
+        {"ID": "DS-0002", "Title": "Image user should not be 'root'", "Message": "Specify at least 1 USER command", "Severity": "HIGH", "Status": "FAIL"},
+        {"ID": "DS-0026", "Title": "No HEALTHCHECK defined", "Severity": "LOW", "Status": "PASS"}
+      ]
+    },
+    {
+      "Target": "config/app.env",
+      "Class": "secret",
+      "Secrets": [{"RuleID": "github-pat", "Title": "GitHub Personal Access Token", "Severity": "CRITICAL", "StartLine": 3}]
+    },
+    {
+      "Target": "OS Packages",
+      "Class": "license-file",
+      "Licenses": [{"Name": "AGPL-3.0", "PkgName": "libfoo", "FilePath": "", "Severity": "HIGH"}]
+    },
+    {"Target": "package-lock.json", "Class": "lang-pkgs", "Type": "npm"}
+  ]
+}

@@ -50,8 +50,11 @@ commands:
           at: .
       - run:
           name: Install Trivy with the built binary
+          # Keep this from ending in a quote: the Windows runner drops a
+          # one-line command's closing quote.
           command: |
-            "$PWD/dist/setup-trivy/<< parameters.platform >>/setup-trivy<< parameters.ext >>"
+            version=$(cat dist/default-version)
+            "$PWD/dist/setup-trivy/<< parameters.platform >>/setup-trivy<< parameters.ext >>" --version "$version" --cache
       - run:
           name: A later step resolves trivy on PATH, unaided
           command: |

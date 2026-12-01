@@ -1,0 +1,17 @@
+version: 2.1
+
+# Bootstrap config so the project has a pipeline. Replaced by the full
+# build, test and release config.
+
+jobs:
+  build:
+    docker:
+      - image: cimg/go:1.26
+    steps:
+      - checkout
+      - run: go version
+
+workflows:
+  ci:
+    jobs:
+      - build

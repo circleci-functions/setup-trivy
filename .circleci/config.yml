@@ -1,17 +1,214 @@
 version: 2.1
 
-# Bootstrap config so the project has a pipeline. Replaced by the full
-# build, test and release config.
+orbs:
+  toolkit: https://raw.githubusercontent.com/circleci-functions/toolkit/refs/heads/main/orbs/toolkit.yml
+
+parameters:
+  prerelease:
+    type: boolean
+    default: false
+    description: >-
+      Publish this branch as a pre-release instead of running the full suite
+      (see RELEASE.md). Set it when triggering a pipeline from the UI.
+
+executors:
+  go:
+    docker:
+      - image: cimg/go:1.27
+  # The smoke jobs run the cross-compiled binary on executors with no Go and no
+  # Trivy.
+  base:
+    docker:
+      - image: cimg/base:stable
+  # cimg/base:stable is amd64 only; current is published for arm64 too.
+  base-arm64:
+    docker:
+      - image: cimg/base:current
+    resource_class: arm.medium
+  macos:
+    macos:
+      xcode: "16.4.0"
+  windows:
+    machine:
+      image: windows-server-2022-gui:current
+      shell: bash.exe -eo pipefail
+    resource_class: windows.medium
+
+commands:
+  smoke:
+    description: >-
+      Install Trivy with the built binary for this executor, then resolve
+      trivy by name in a later step that sourced nothing.
+    parameters:
+      platform:
+        type: string
+      ext:
+        type: string
+        default: ""
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Install Trivy with the built binary
+          command: |
+            "$PWD/dist/setup-trivy/<< parameters.platform >>/setup-trivy<< parameters.ext >>"
+      - run:
+          name: A later step resolves trivy on PATH, unaided
+          command: |
+            command -v trivy
+            trivy --version
+            trivy --version | grep -q "Version: $(cat dist/default-version)"
 
 jobs:
-  build:
-    docker:
-      - image: cimg/go:1.26
+  test:
+    executor: go
     steps:
       - checkout
-      - run: go version
+      - restore_cache:
+          keys:
+            - setup-trivy-go-{{ checksum "go.sum" }}-
+            - setup-trivy-go-
+      - run: task lint
+      # A release is the only thing that runs `task publish`, so a missing task
+      # would otherwise surface at release time.
+      - run: task lint-tasks
+      - run: task test
+      - store_test_results:
+          path: test-results
+      - save_cache:
+          key: setup-trivy-go-{{ checksum "go.sum" }}-{{ epoch }}
+          paths:
+            - ~/.cache/go-build
+            - ~/go/pkg/mod
+
+  # Cross-compiles setup-trivy into ./dist and persists it to the workspace, so
+  # the smoke jobs exercise exactly what publish is about to ship.
+  build:
+    executor: go
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - setup-trivy-go-{{ checksum "go.sum" }}-
+            - setup-trivy-go-
+      - run: task dry-run
+      - run:
+          name: Record the default Trivy version for the smoke jobs
+          command: sed -n 's/^const DefaultVersion = "\(.*\)"$/\1/p' trivy/checksums.go > dist/default-version
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist
+
+  # Compiles setup-trivy in TestMain, installs real Trivy releases and scans a
+  # fixture with known findings against the live vulnerability database.
+  acceptance:
+    executor: go
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - setup-trivy-go-{{ checksum "go.sum" }}-
+            - setup-trivy-go-
+      - run:
+          name: Run acceptance tests
+          command: task acceptance
+      - store_test_results:
+          path: test-results
+
+  # What the in-process suites can't prove: the shipped cross-compiled binary
+  # installs Trivy for the executor it runs on, and a later step resolves trivy
+  # on PATH without anything being sourced from a shell.
+  smoke-test:
+    executor: base
+    steps:
+      - smoke:
+          platform: linux/amd64
+      - checkout:
+          path: src
+      - run:
+          name: Scan with the built binary, reporting only
+          command: |
+            "$PWD/dist/setup-trivy/linux/amd64/setup-trivy" scan \
+              --scan-ref src/acceptance/testdata/vulnerable --exit-code 0 --output-dir reports
+            test -s reports/results.json
+            test -s reports/results.sarif
+            test -s reports/junit.xml
+            test -s reports/sbom.cdx.json
+
+  smoke-arm64:
+    executor: base-arm64
+    steps:
+      - smoke:
+          platform: linux/arm64
+
+  smoke-macos:
+    executor: macos
+    steps:
+      - smoke:
+          platform: darwin/arm64
+
+  smoke-windows:
+    executor: windows
+    steps:
+      - smoke:
+          platform: windows/amd64
+          ext: ".exe"
 
 workflows:
-  ci:
+  test-publish:
+    when:
+      not: << pipeline.parameters.prerelease >>
     jobs:
+      - test
       - build
+      - acceptance
+      - smoke-test:
+          requires: [build]
+      - smoke-arm64:
+          requires: [build]
+      - smoke-macos:
+          requires: [build]
+      - smoke-windows:
+          requires: [build]
+      - toolkit/release-pr:
+          name: release-pr
+          executor: go
+          cache-prefix: setup-trivy-go
+          # One at a time, so two pushes can't race to rewrite release/next.
+          serial-group: << pipeline.project.slug >>/release-pr
+          requires: &release-requires
+            - test
+            - acceptance
+            - smoke-test
+            - smoke-arm64
+            - smoke-macos
+            - smoke-windows
+          context: [github-release]
+          filters:
+            branches:
+              only: main
+      - toolkit/publish:
+          name: publish
+          executor: go
+          cache-prefix: setup-trivy-go
+          serial-group: << pipeline.project.slug >>/publish
+          requires: *release-requires
+          context: [functions-publisher, github-release]
+          filters:
+            branches:
+              only: main
+
+  # Triggered by hand, so it skips the smoke test: the pre-release is what gets
+  # tested. Only maintainers can publish one.
+  prerelease:
+    when: << pipeline.parameters.prerelease >>
+    jobs:
+      - test
+      - build
+      - toolkit/publish-prerelease:
+          name: publish-prerelease
+          executor: go
+          cache-prefix: setup-trivy-go
+          requires: [test, build]
+          context: [functions-prerelease]

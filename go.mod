@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/alecthomas/kong v1.16.1
-	github.com/circleci-functions/toolkit v0.5.0
+	github.com/circleci-functions/toolkit v0.7.0
 	gotest.tools/v3 v3.5.2
 )
 

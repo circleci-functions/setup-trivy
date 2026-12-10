@@ -16,8 +16,7 @@ import (
 // with ${{ steps.<id>.outputs.<name> }}.
 var outputs = []functionyaml.Output{
 	{Name: "version", Type: "string", Description: "The exact Trivy version that was installed."},
-	{Name: "path", Type: "string", Description: "The directory holding the trivy binary."},
-	{Name: "findings", Type: "int", Description: "The number of findings at the --severity levels, which is the count that decides whether the scan step fails."},
+	{Name: "findings", Type: "int", Description: "The number of findings that fail the scan step: those at the --severity levels, leaving out unfixed vulnerabilities when --ignore-unfixed is set. Findings the scan ignores, such as those in .trivyignore, are not counted."},
 	{Name: "sarif-file", Type: "string", Description: "Path to the SARIF report, which covers every severity."},
 }
 
@@ -29,10 +28,7 @@ type installed struct {
 
 // setInstallOutputs sets the outputs that describe the Trivy installation.
 func setInstallOutputs(ctx context.Context, client *sdk.Client, inst installed) error {
-	if err := setOutput(ctx, client, "version", inst.Version); err != nil {
-		return err
-	}
-	return setOutput(ctx, client, "path", filepath.Dir(inst.Bin))
+	return setOutput(ctx, client, "version", inst.Version)
 }
 
 // setScanOutputs sets the outputs of a completed scan. It runs before the step

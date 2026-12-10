@@ -163,8 +163,7 @@ Give a step an `id` and a later step in the same job can read what it set:
 | Output | Type | Set by | What it holds |
 |--------|------|--------|---------------|
 | `version` | string | `setup-trivy`, `setup-trivy/scan` | The exact Trivy version that was installed |
-| `path` | string | `setup-trivy`, `setup-trivy/scan` | The directory holding the `trivy` binary |
-| `findings` | int | `setup-trivy/scan` | The number of findings at the `--severity` levels, the count that decides whether the step fails |
+| `findings` | int | `setup-trivy/scan` | The number of findings that fail the step: those at the `--severity` levels, leaving out unfixed vulnerabilities when `--ignore-unfixed` is set. Findings the scan ignores, such as those in `.trivyignore`, are not counted |
 | `sarif-file` | string | `setup-trivy/scan` | Path to the SARIF report, which has every severity |
 
 `setup-trivy/scan` sets `findings` and `sarif-file` before it fails on findings, so a later step

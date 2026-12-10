@@ -16,12 +16,10 @@ import (
 
 func TestSetInstallOutputs(t *testing.T) {
 	srv := sdktest.NewServer(t)
-	bin := filepath.Join("cache", "setup-trivy", "0.77.0", "trivy")
-	inst := installed{Version: "0.77.0", Bin: bin}
+	inst := installed{Version: "0.77.0", Bin: filepath.Join("cache", "setup-trivy", "0.77.0", "trivy")}
 	assert.NilError(t, setInstallOutputs(context.Background(), srv.Client(), inst))
 	assert.Check(t, cmp.DeepEqual(srv.Outputs(), map[string]any{
 		"version": "0.77.0",
-		"path":    filepath.Dir(bin),
 	}))
 }
 

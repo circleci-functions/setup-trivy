@@ -150,7 +150,7 @@ func (c *scanCmd) Run(ctx context.Context, client *sdk.Client) error {
 	if err != nil {
 		return err
 	}
-	if err := setScanOutputs(ctx, client, outputDir, outcome); err != nil {
+	if err := setScanOutputs(ctx, client, opts, outcome); err != nil {
 		return err
 	}
 	return verdict(outcome.Failing, severities, c.ExitCode)

@@ -129,3 +129,18 @@ func TestRunTrivyFails(t *testing.T) {
 	_, err := Run(context.Background(), o)
 	assert.ErrorContains(t, err, "trivy fs .")
 }
+
+func TestSBOMFile(t *testing.T) {
+	cases := []struct {
+		typ, sbom, want string
+	}{
+		{"fs", "cyclonedx", "sbom.cdx.json"},
+		{"image", "spdx-json", "sbom.spdx.json"},
+		{"fs", "none", ""},
+		{"config", "cyclonedx", ""},
+		{"config", "none", ""},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, Options{Type: tc.typ, SBOM: tc.sbom}.SBOMFile(), tc.want, "%s %s", tc.typ, tc.sbom)
+	}
+}

@@ -156,6 +156,31 @@ itself, so an older entry is never worse than no cache.
 
 The cache follows `TRIVY_CACHE_DIR` when it's set. Set `cache: false` to turn it off.
 
+## Outputs
+
+Give a step an `id` and a later step in the same job can read what it set:
+
+| Output | Type | Set by | What it holds |
+|--------|------|--------|---------------|
+| `version` | string | `setup-trivy`, `setup-trivy/scan` | The exact Trivy version that was installed |
+| `findings` | int | `setup-trivy/scan` | The number of findings that fail the step: those at the `--severity` levels, leaving out unfixed vulnerabilities when `--ignore-unfixed` is set. Findings the scan ignores, such as those in `.trivyignore`, are not counted |
+| `sarif-file` | string | `setup-trivy/scan` | Path to the SARIF report, which has every severity |
+| `sbom-file` | string | `setup-trivy/scan` | Path to the SBOM, `sbom.cdx.json` or `sbom.spdx.json` by `--sbom`. Set only when an SBOM is written, so not with `sbom: none` or `scan-type: config` |
+
+`setup-trivy/scan` sets `findings`, `sarif-file` and `sbom-file` before it fails on findings, so a later step
+with `when: always` can still read them. With `exit-code: 0` the step reports without failing,
+and a later step can upload the SARIF file or act on the count:
+
+```yaml
+- setup-trivy/scan:
+    id: scan
+    with:
+      exit-code: 0
+- run:
+    when: always
+    command: echo "${{ steps.scan.outputs.findings }} findings, report at ${{ steps.scan.outputs.sarif-file }}"
+```
+
 ## Flags
 
 Both commands take:

@@ -59,12 +59,15 @@ type scanCmd struct {
 }
 
 func (c *installCmd) Run(ctx context.Context, client *sdk.Client) error {
-	_, err := c.install(ctx, client)
-	return err
+	inst, err := c.install(ctx, client)
+	if err != nil {
+		return err
+	}
+	return setInstallOutputs(ctx, client, inst)
 }
 
-// install installs Trivy and returns the binary's path.
-func (c *installFlags) install(ctx context.Context, client *sdk.Client) (string, error) {
+// install installs Trivy and returns what was installed.
+func (c *installFlags) install(ctx context.Context, client *sdk.Client) (installed, error) {
 	opts := trivy.Options{
 		BaseURL:    trivy.DefaultBaseURL,
 		Version:    c.Version,
@@ -75,24 +78,24 @@ func (c *installFlags) install(ctx context.Context, client *sdk.Client) (string,
 	if c.SHA256File != "" {
 		data, err := os.ReadFile(c.SHA256File)
 		if err != nil {
-			return "", fmt.Errorf("read sha256 file: %w", err)
+			return installed{}, fmt.Errorf("read sha256 file: %w", err)
 		}
 		if opts.Pinned, err = trivy.ParseSums(string(data)); err != nil {
-			return "", fmt.Errorf("%s: %w", c.SHA256File, err)
+			return installed{}, fmt.Errorf("%s: %w", c.SHA256File, err)
 		}
 	}
 	if _, _, err := trivy.Resolve(opts); err != nil {
-		return "", err
+		return installed{}, err
 	}
 	if c.Cache {
 		cacheDatabases(ctx, client)
 	}
 	version, bin, err := trivy.Install(ctx, opts)
 	if err != nil {
-		return "", err
+		return installed{}, err
 	}
 	fmt.Fprintf(os.Stderr, "setup-trivy: installed Trivy %s\n", version)
-	return bin, nil
+	return installed{Version: version, Bin: bin}, nil
 }
 
 // cacheDatabases restores Trivy's databases now and saves them at the end of
@@ -132,7 +135,12 @@ func (c *scanCmd) Run(ctx context.Context, client *sdk.Client) error {
 	if err := opts.Check(); err != nil {
 		return err
 	}
-	if opts.Trivy, err = c.install(ctx, client); err != nil {
+	inst, err := c.install(ctx, client)
+	if err != nil {
+		return err
+	}
+	opts.Trivy = inst.Bin
+	if err := setInstallOutputs(ctx, client, inst); err != nil {
 		return err
 	}
 
@@ -140,6 +148,9 @@ func (c *scanCmd) Run(ctx context.Context, client *sdk.Client) error {
 	// Store whatever was written, so a failed step still has its reports.
 	storeReports(ctx, client, outputDir)
 	if err != nil {
+		return err
+	}
+	if err := setScanOutputs(ctx, client, opts, outcome); err != nil {
 		return err
 	}
 	return verdict(outcome.Failing, severities, c.ExitCode)
@@ -226,7 +237,7 @@ func run(ctx context.Context, client *sdk.Client) error {
 		kong.Name("setup-trivy"),
 		kong.Description("Install a pinned, checksum-verified Trivy and put it on PATH, or scan with it and fail the step on findings."),
 		kong.UsageOnError(),
-		functionyaml.Embed(),
+		functionyaml.Embed(outputs...),
 	)
 	kCtx.BindTo(ctx, (*context.Context)(nil))
 	kCtx.Bind(client)

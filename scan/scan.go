@@ -52,6 +52,15 @@ type Options struct {
 	Stderr io.Writer
 }
 
+// SBOMFile is the name of the SBOM file a scan with these options writes, or
+// "" when it writes none: --sbom none, and every config scan.
+func (o Options) SBOMFile() string {
+	if o.Type == "config" {
+		return ""
+	}
+	return SBOMFormats[o.SBOM]
+}
+
 // Check validates the options that need no scan.
 func (o Options) Check() error {
 	if !slices.Contains(Types, o.Type) {
@@ -120,7 +129,7 @@ func Run(ctx context.Context, o Options) (Outcome, error) {
 	if err := o.convert(ctx, jsonPath, "sarif", SARIFFile); err != nil {
 		return out, err
 	}
-	if name := SBOMFormats[o.SBOM]; name != "" && o.Type != "config" {
+	if name := o.SBOMFile(); name != "" {
 		if err := o.convert(ctx, jsonPath, o.SBOM, name); err != nil {
 			return out, err
 		}

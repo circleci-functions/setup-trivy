@@ -51,10 +51,18 @@ func runTests(m *testing.M) (int, error) {
 // PATH, so the link setup-trivy makes lands in a temp directory.
 func sandbox(t *testing.T) map[string]string {
 	t.Helper()
+	_, env := sandboxWithOutputs(t)
+	return env
+}
+
+// sandboxWithOutputs is sandbox, and also returns the sandbox so a test can
+// read the outputs the run set.
+func sandboxWithOutputs(t *testing.T) (*sdktest.Sandbox, map[string]string) {
+	t.Helper()
 	s := sdktest.NewSandbox(t)
 	env := s.Env()
 	env["PATH"] = s.BinDir + string(os.PathListSeparator) + os.Getenv("PATH")
-	return env
+	return s, env
 }
 
 func envSlice(env map[string]string) []string {
